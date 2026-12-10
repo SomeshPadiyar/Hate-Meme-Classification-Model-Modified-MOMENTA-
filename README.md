@@ -83,33 +83,63 @@ All four feature streams are extracted and cached offline using frozen pretraine
 ---
 
 ### Stage 2: Modality Alignment & Hierarchical Gated Attention
-1. **Alignment Projectors ($\rightarrow 512\text{-d}$):**
-   - **Object Projector:** $\text{MLP}(4096 \rightarrow 1024 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.2)$ maps raw ROI features $\mathbf{r}_I \rightarrow \mathbf{v}_{\text{roi}}$.
-   - **Entity Projector:** $\text{Linear}(768 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.05)$ maps entity context $\mathbf{e}_T \rightarrow \mathbf{v}_{\text{ent}}$.
-2. **Hierarchical Gated Attention ($\mathcal{H}(\mathbf{v}_1, \mathbf{v}_2)$):**
-   For each pair of aligned $512\text{-d}$ streams, learned query/key projections ($\mathbf{q}_i, \mathbf{k}_i \in \mathbb{R}^{256}$) compute dynamic softmax attention gates:
-   $$[\alpha_1, \alpha_2] = \text{Softmax}\big([\mathbf{q}_1^\top \mathbf{k}_2,\; \mathbf{q}_2^\top \mathbf{k}_1]\big), \qquad \mathbf{v}_{\text{out}} = \text{ReLU}\big(\mathbf{W}_P[\alpha_1\mathbf{v}_1 \,\Vert{}\, \alpha_2\mathbf{v}_2]\big) \in \mathbb{R}^{512}$$
-   - **Block L1 (Intra-Image):** $\mathbf{h}_{\text{img}} = \mathcal{H}_1(\mathbf{v}_{\text{roi}}, \mathbf{c}_I)$ suppresses noisy background detections.
-   - **Block L2 (Intra-Text):** $\mathbf{h}_{\text{txt}} = \mathcal{H}_2(\mathbf{v}_{\text{ent}}, \mathbf{c}_T)$ grounds slang and overlay text with entity context.
-   - **Block L3 (CMAF):** $\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{\text{txt}}) \in \mathbb{R}^{512}$ adaptively balances visual vs. textual dominance per meme.
+
+#### 1. Modality Alignment Projectors
+Raw object-level ROI features and entity context representations are projected into a shared $512$-dimensional latent space:
+
+$$\mathbf{v}_{\text{roi}} = \operatorname{MLP}_{4096 \rightarrow 1024 \rightarrow 512}(\mathbf{r}_I) \in \mathbb{R}^{512}, \qquad \mathbf{v}_{\text{ent}} = \operatorname{ReLU}(\mathbf{W}_{\text{ent}}\mathbf{e}_T + \mathbf{b}_{\text{ent}}) \in \mathbb{R}^{512}$$
+
+where $\operatorname{MLP}_{4096 \rightarrow 1024 \rightarrow 512}$ applies $\operatorname{ReLU}$ activations with $\text{Dropout}=0.2$, and the entity linear projector uses $\text{Dropout}=0.05$.
+
+#### 2. Hierarchical Gated Attention Block $\mathcal{H}(\mathbf{v}_1, \mathbf{v}_2)$
+Given any pair of aligned $512$-dimensional feature streams $(\mathbf{v}_1, \mathbf{v}_2)$, learned query and key projections $\mathbf{q}_i, \mathbf{k}_i \in \mathbb{R}^{256}$ compute dynamic cross-stream softmax attention gates:
+
+$$[\alpha_1, \alpha_2] = \operatorname{Softmax}\!\left(\left[\mathbf{q}_1^\top \mathbf{k}_2,\; \mathbf{q}_2^\top \mathbf{k}_1\right]\right)$$
+
+$$\mathbf{v}_{\text{out}} = \mathcal{H}(\mathbf{v}_1, \mathbf{v}_2) = \operatorname{ReLU}\!\left(\mathbf{W}_P \left[\alpha_1 \mathbf{v}_1 \;\Vert\; \alpha_2 \mathbf{v}_2\right]\right) \in \mathbb{R}^{512}$$
+
+where $\Vert$ denotes vector concatenation and $\mathbf{W}_P \in \mathbb{R}^{512 \times 1024}$. Three hierarchical fusion blocks produce the final multimodal representation:
+
+$$\mathbf{h}_{\text{img}} = \mathcal{H}_1(\mathbf{v}_{\text{roi}}, \mathbf{c}_I) \in \mathbb{R}^{512} \quad \text{(Block L1: Intra-Image Fusion)}$$
+
+$$\mathbf{h}_{\text{txt}} = \mathcal{H}_2(\mathbf{v}_{\text{ent}}, \mathbf{c}_T) \in \mathbb{R}^{512} \quad \text{(Block L2: Intra-Text Fusion)}$$
+
+$$\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{\text{txt}}) \in \mathbb{R}^{512} \quad \text{(Block L3: Cross-Modal Attention Fusion)}$$
 
 ---
 
 ### Stage 3: Dual Heads, Dynamic Memory Bank & Joint Training Objective
-Two parallel heads operate on the fused multimodal vector $\mathbf{h}_{\text{cmaf}} \in \mathbb{R}^{512}$:
 
-1. **MLP Classifier Head (Bank-Free Inference):**
-   $$\hat{y}_{\text{MLP}} = \sigma\big(\mathbf{W}_2\,\text{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}})\big) \in (0, 1)$$
-2. **RGCL Contrastive Projection Head & Memory Bank $\mathbf{G}^{(t)}$:**
-   $$\hat{\mathbf{z}} = \frac{\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\Vert{}\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\Vert{}_2} \in \mathbb{R}^{256}$$
-   - **Epoch-Level Bank Refresh:** At the start of every epoch $t$, all training memes are encoded in evaluation mode into $\mathbf{G}^{(t)} = \{\tilde{\mathbf{z}}_j\}_{j=1}^{N_{\text{train}}}$.
-   - **Online Hard-Confounder Mining:** For each anchor $i$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest **same-label positive** ($p_i$) and nearest **opposite-label hard confounder** ($n_i$), which are re-encoded live with gradients ($\hat{\mathbf{z}}_i^+, \hat{\mathbf{z}}_i^-$).
-   - **Joint Optimization Loss ($\lambda = 0.2,\; \tau = 0.1$):**
-     $$\mathcal{L}_{\text{RGCL}} = -\log \frac{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau)}{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau) + \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^- / \tau) + \sum_{k \in \mathcal{N}_i} \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_k / \tau)}$$
-     $$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{BCE}}(\hat{y}_{\text{MLP}}, y) + \lambda\,\mathcal{L}_{\text{RGCL}}$$
-   - **Dual Inference Heads at Test Time:**
-     - **Classifier Head:** Bank-free probability $\hat{y}_{\text{MLP}} \ge 0.5$.
-     - **KNN Head ($K=10$):** Similarity-weighted majority vote over top-$10$ neighbors in $\mathbf{G}^{(T)}$, $\sigma\big(\sum_{k=1}^{10} s_k \tilde{y}_k\big) \ge 0.5$ where $\tilde{y}_k \in \{-1, +1\}$.
+Two parallel heads operate directly on the fused multimodal vector $\mathbf{h}_{\text{cmaf}} \in \mathbb{R}^{512}$:
+
+#### 1. Parametric MLP Classifier Head (Bank-Free Inference)
+$$\hat{y}_{\text{MLP}} = \sigma\!\left(\mathbf{W}_2 \operatorname{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}} + \mathbf{b}_1) + b_2\right) \in (0, 1)$$
+
+#### 2. RGCL Contrastive Projection Head & Dynamic Memory Bank $\mathbf{G}^{(t)}$
+$$\hat{\mathbf{z}} = \frac{\operatorname{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\left\Vert{}\operatorname{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\right\Vert{}_2} \in \mathbb{R}^{256}$$
+
+- **Epoch-Level Memory Bank Refresh:** At the start of each epoch $t$, all training memes are encoded in evaluation mode to populate the normalized memory bank:
+
+$$\mathbf{G}^{(t)} = \left\{\tilde{\mathbf{z}}_j\right\}_{j=1}^{N_{\text{train}}}, \qquad \tilde{\mathbf{z}}_j \in \mathbb{R}^{256},\; \Vert{}\tilde{\mathbf{z}}_j\Vert{}_2 = 1$$
+
+- **Online Hard-Confounder Mining:** For each anchor meme $i$ with label $y_i \in \{0, 1\}$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest same-label positive $p_i$ and the hardest opposite-label benign confounder $n_i$:
+
+$$p_i = \arg\max_{j \neq i,\; y_j = y_i} \hat{\mathbf{z}}_i^\top \tilde{\mathbf{z}}_j, \qquad n_i = \arg\max_{j,\; y_j \neq y_i} \hat{\mathbf{z}}_i^\top \tilde{\mathbf{z}}_j$$
+
+Both retrieved samples are re-encoded with gradients as $\hat{\mathbf{z}}_i^+$ and $\hat{\mathbf{z}}_i^-$.
+
+#### 3. Joint Optimization Objective
+With contrastive temperature $\tau = 0.1$ and loss weight $\lambda = 0.2$, the retrieval-guided InfoNCE loss and total training objective are defined as:
+
+$$\mathcal{L}_{\text{RGCL}} = -\log \frac{\exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau\right)}{\exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau\right) + \exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^- / \tau\right) + \sum_{k \in \mathcal{N}_i} \exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_k / \tau\right)}$$
+
+$$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{BCE}}(\hat{y}_{\text{MLP}}, y) + \lambda \, \mathcal{L}_{\text{RGCL}}$$
+
+#### 4. Dual Inference Heads at Test Time
+- **Classifier Head:** Bank-free prediction $\hat{y}_{\text{MLP}} \ge 0.5$.
+- **KNN Head ($K = 10$):** Similarity-weighted majority vote over the top-$10$ nearest neighbors in the final trained memory bank $\mathbf{G}^{(T)}$, where $s_k = \hat{\mathbf{z}}_{\text{test}}^\top \tilde{\mathbf{z}}_k$ and $\tilde{y}_k = 2y_k - 1 \in \{-1, +1\}$:
+
+$$\hat{y}_{\text{KNN}} = \sigma\!\left(\sum_{k=1}^{10} s_k \tilde{y}_k\right) \ge 0.5$$
 
 ---
 
