@@ -32,7 +32,7 @@ Hateful memes convey toxicity through the subtle, implicit interaction between v
 <p align="center">
   <img src="img/fig1.png" alt="Multimodal Irony Meme Example" width="31%" />
   <!-- <img src="img/fig2.png" alt="Implicit Context Meme Example" width="31%" /> -->
-  <img src="img/fig3.png" alt="Partially Harmful vs Very Harmful Memes" width="34%" />
+  <img src="img/fig3.png" alt="Partially Harmful vs Very Harmful Memes" width="54%" />
 </p>
 <p align="center">
   <em>Examples of multimodal irony, implicit visual-entity context, and varying harm intensity across benchmark memes.</em>
