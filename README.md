@@ -47,7 +47,7 @@ Hateful memes convey toxicity through the subtle, implicit interaction between v
 | **Proposed: Modified MOMENTA + RGCL** | Attaches an $L_2$-normalized contrastive projection head and dynamic memory bank $\mathbf{G}^{(t)}$ directly onto MOMENTA's fused **CMAF** representation $\mathbf{h}_{\text{cmaf}}$. | **Addresses all three challenges simultaneously** in a single end-to-end joint objective. | 
 
 <p align="center">
-  <img src="img/Momenta_2.png" alt="Base MOMENTA Architecture" width="85%" />
+  <img src="img/Momenta.png" alt="Base MOMENTA Architecture" width="85%" />
   <br />
   <em>Figure 1: Base MOMENTA multi-stream feature extraction and Cross-Modal Attention Fusion (CMAF) backbone[cite: 6, 27].</em>
 </p>
