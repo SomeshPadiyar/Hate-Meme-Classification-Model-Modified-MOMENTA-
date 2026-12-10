@@ -1,8 +1,8 @@
 # Reason-Aware Multimodal Hate Meme Classification
 
-**Author:** Somesh Padiyar[cite: 1]
+**Author:** Somesh Padiyar
 
-A multimodal hate meme detection framework that unifies **four-stream context extraction and hierarchical gated attention (MOMENTA)** with **dynamic hard-confounder mining via Retrieval-Guided Contrastive Learning (RGCL)**[cite: 6, 9, 10, 11, 12]. Evaluated across **5 independent random seeds** (`42, 100, 2026, 777, 1234`) on **HarMeme (`Harm-P`, `Harm-C`)** and **Facebook Hateful Memes (`FHM`)**, the joint architecture consistently outperforms standard cross-entropy baselines in accuracy, threshold-free ranking (AUROC), class-balanced F1, and cross-seed stability.
+A multimodal hate meme detection framework that unifies **four-stream context extraction and hierarchical gated attention (MOMENTA)** with **dynamic hard-confounder mining via Retrieval-Guided Contrastive Learning (RGCL)**. Evaluated across **5 independent random seeds** (`42, 100, 2026, 777, 1234`) on **HarMeme (`Harm-P`, `Harm-C`)** and **Facebook Hateful Memes (`FHM`)**, the joint architecture consistently outperforms standard cross-entropy baselines in accuracy, threshold-free ranking (AUROC), class-balanced F1, and cross-seed stability.
 
 ---
 
@@ -21,7 +21,7 @@ A multimodal hate meme detection framework that unifies **four-stream context ex
 
 ## 1. Problem Statement & Core Challenges
 
-Hateful memes convey toxicity through the subtle, implicit interaction between visual imagery and overlay text rather than explicit keywords alone[cite: 3]. Automated detection must overcome three core challenges:
+Hateful memes convey toxicity through the subtle, implicit interaction between visual imagery and overlay text rather than explicit keywords alone. Automated detection must overcome three core challenges:
 
 1. **Benign Confounders (Near-Duplicate Contrastive Pairs):** Harmless memes that share the exact same background image or overlay text as hateful memes carry opposite toxicity labels. Standard Binary Cross-Entropy (BCE) maps near-identical inputs close together, collapsing the decision boundary.
 2. **Implicit Background & Entity Context:** Global image-text embeddings miss fine-grained object regions, public figures, political symbols, and coded visual references.
@@ -44,18 +44,18 @@ Hateful memes convey toxicity through the subtle, implicit interaction between v
 | :--- | :--- | :--- | :--- |
 | **Base 1: MOMENTA** *(Pramanick et al., EMNLP 2021)* | Extracts global CLIP features, local object ROIs, and entity attributes fused via hierarchical gated attention (**CMAF**). | Captures background entity context and adaptively weighs image vs. text per meme. | Trained with standard BCE only; lacks explicit separation for near-duplicate benign confounders. |
 | **Base 2: RGCL** *(Mei et al., ACL 2024)* | Maintains an epoch-refreshed memory bank $\mathbf{G}^{(t)}$ to mine nearest same-label positives and hardest opposite-label confounders. | Sharpens decision boundaries around hard benign confounders. | Relies on global CLIP + MLP alone; misses local object ROIs and adaptive gated fusion. |
-| **Proposed: Modified MOMENTA + RGCL** | Attaches an $L_2$-normalized contrastive projection head and dynamic memory bank $\mathbf{G}^{(t)}$ directly onto MOMENTA's fused **CMAF** representation $\mathbf{h}_{\text{cmaf}}$. | **Addresses all three challenges simultaneously** in a single end-to-end joint objective. | 
+| **Proposed: Modified MOMENTA + RGCL** | Attaches an $L_2$-normalized contrastive projection head and dynamic memory bank $\mathbf{G}^{(t)}$ directly onto MOMENTA's fused **CMAF** representation $\mathbf{h}_{\text{cmaf}}$. | **Addresses all three challenges simultaneously** in a single end-to-end joint objective. | — |
 
 <p align="center">
   <img src="img/Momenta.png" alt="Base MOMENTA Architecture" width="85%" />
   <br />
-  <em>Figure 1: Base MOMENTA multi-stream feature extraction and Cross-Modal Attention Fusion (CMAF) backbone[cite: 6, 27].</em>
+  <em>Figure 1: Base MOMENTA multi-stream feature extraction and Cross-Modal Attention Fusion (CMAF) backbone.</em>
 </p>
 
 <p align="center">
   <img src="img/RGCL.png" alt="Base RGCL Architecture" width="85%" />
   <br />
-  <em>Figure 2: Base Retrieval-Guided Contrastive Learning (RGCL) memory bank and hard-negative mining workflow[cite: 6, 29].</em>
+  <em>Figure 2: Base Retrieval-Guided Contrastive Learning (RGCL) memory bank and hard-negative mining workflow.</em>
 </p>
 
 <p align="center">
@@ -84,14 +84,14 @@ All four feature streams are extracted and cached offline using frozen pretraine
 
 ### Stage 2: Modality Alignment & Hierarchical Gated Attention
 1. **Alignment Projectors ($\rightarrow 512\text{-d}$):**
-   * **Object Projector:** $\text{MLP}(4096 \rightarrow 1024 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.2)$ maps raw ROI features $\mathbf{r}_I \rightarrow \mathbf{v}_{\text{roi}}$.
-   * **Entity Projector:** $\text{Linear}(768 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.05)$ maps entity context $\mathbf{e}_T \rightarrow \mathbf{v}_{\text{ent}}$.
+   - **Object Projector:** $\text{MLP}(4096 \rightarrow 1024 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.2)$ maps raw ROI features $\mathbf{r}_I \rightarrow \mathbf{v}_{\text{roi}}$.
+   - **Entity Projector:** $\text{Linear}(768 \rightarrow 512,\; \text{ReLU},\; \text{Dropout}=0.05)$ maps entity context $\mathbf{e}_T \rightarrow \mathbf{v}_{\text{ent}}$.
 2. **Hierarchical Gated Attention ($\mathcal{H}(\mathbf{v}_1, \mathbf{v}_2)$):**
    For each pair of aligned $512\text{-d}$ streams, learned query/key projections ($\mathbf{q}_i, \mathbf{k}_i \in \mathbb{R}^{256}$) compute dynamic softmax attention gates:
    $$[\alpha_1, \alpha_2] = \text{Softmax}\big([\mathbf{q}_1^\top \mathbf{k}_2,\; \mathbf{q}_2^\top \mathbf{k}_1]\big), \qquad \mathbf{v}_{\text{out}} = \text{ReLU}\big(\mathbf{W}_P[\alpha_1\mathbf{v}_1 \,\Vert{}\, \alpha_2\mathbf{v}_2]\big) \in \mathbb{R}^{512}$$
-   * **Block L1 (Intra-Image):** $\mathbf{h}_{\text{img}} = \mathcal{H}_1(\mathbf{v}_{\text{roi}}, \mathbf{c}_I)$ suppresses noisy background detections.
-   * **Block L2 (Intra-Text):** $\mathbf{h}_{\text{txt}} = \mathcal{H}_2(\mathbf{v}_{\text{ent}}, \mathbf{c}_T)$ grounds slang and overlay text with entity context.
-   * **Block L3 (CMAF):** $\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{\text{txt}}) \in \mathbb{R}^{512}$ adaptively balances visual vs. textual dominance per meme.
+   - **Block L1 (Intra-Image):** $\mathbf{h}_{\text{img}} = \mathcal{H}_1(\mathbf{v}_{\text{roi}}, \mathbf{c}_I)$ suppresses noisy background detections.
+   - **Block L2 (Intra-Text):** $\mathbf{h}_{\text{txt}} = \mathcal{H}_2(\mathbf{v}_{\text{ent}}, \mathbf{c}_T)$ grounds slang and overlay text with entity context.
+   - **Block L3 (CMAF):** $\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{\text{txt}}) \in \mathbb{R}^{512}$ adaptively balances visual vs. textual dominance per meme.
 
 ---
 
@@ -101,15 +101,15 @@ Two parallel heads operate on the fused multimodal vector $\mathbf{h}_{\text{cma
 1. **MLP Classifier Head (Bank-Free Inference):**
    $$\hat{y}_{\text{MLP}} = \sigma\big(\mathbf{W}_2\,\text{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}})\big) \in (0, 1)$$
 2. **RGCL Contrastive Projection Head & Memory Bank $\mathbf{G}^{(t)}$:**
-   $$\hat{\mathbf{z}} = \frac{\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\|\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\|_2} \in \mathbb{R}^{256}$$
-   * **Epoch-Level Bank Refresh:** At the start of every epoch $t$, all training memes are encoded in evaluation mode into $\mathbf{G}^{(t)} = \{\tilde{\mathbf{z}}_j\}_{j=1}^{N_{\text{train}}}$.
-   * **Online Hard-Confounder Mining:** For each anchor $i$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest **same-label positive** ($p_i$) and nearest **opposite-label hard confounder** ($n_i$), which are re-encoded live with gradients ($\hat{\mathbf{z}}_i^+, \hat{\mathbf{z}}_i^-$).
-   * **Joint Optimization Loss ($\lambda = 0.2,\; \tau = 0.1$):**
+   $$\hat{\mathbf{z}} = \frac{\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\Vert{}\text{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\Vert{}_2} \in \mathbb{R}^{256}$$
+   - **Epoch-Level Bank Refresh:** At the start of every epoch $t$, all training memes are encoded in evaluation mode into $\mathbf{G}^{(t)} = \{\tilde{\mathbf{z}}_j\}_{j=1}^{N_{\text{train}}}$.
+   - **Online Hard-Confounder Mining:** For each anchor $i$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest **same-label positive** ($p_i$) and nearest **opposite-label hard confounder** ($n_i$), which are re-encoded live with gradients ($\hat{\mathbf{z}}_i^+, \hat{\mathbf{z}}_i^-$).
+   - **Joint Optimization Loss ($\lambda = 0.2,\; \tau = 0.1$):**
      $$\mathcal{L}_{\text{RGCL}} = -\log \frac{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau)}{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau) + \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^- / \tau) + \sum_{k \in \mathcal{N}_i} \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_k / \tau)}$$
      $$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{BCE}}(\hat{y}_{\text{MLP}}, y) + \lambda\,\mathcal{L}_{\text{RGCL}}$$
-   * **Dual Inference Heads at Test Time:**
-     * **Classifier Head:** Bank-free probability $\hat{y}_{\text{MLP}} \ge 0.5$.
-     * **KNN Head ($K=10$):** Similarity-weighted majority vote over top-$10$ neighbors in $\mathbf{G}^{(T)}$, $\sigma\big(\sum_{k=1}^{10} s_k \tilde{y}_k\big) \ge 0.5$ where $\tilde{y}_k \in \{-1, +1\}$.
+   - **Dual Inference Heads at Test Time:**
+     - **Classifier Head:** Bank-free probability $\hat{y}_{\text{MLP}} \ge 0.5$.
+     - **KNN Head ($K=10$):** Similarity-weighted majority vote over top-$10$ neighbors in $\mathbf{G}^{(T)}$, $\sigma\big(\sum_{k=1}^{10} s_k \tilde{y}_k\big) \ge 0.5$ where $\tilde{y}_k \in \{-1, +1\}$.
 
 ---
 
@@ -123,21 +123,21 @@ Two parallel heads operate on the fused multimodal vector $\mathbf{h}_{\text{cma
 
 ### How to Set Up the Exact Datasets Locally
 1. **HarMeme (`Harm-P` & `Harm-C`):**
-   * Clone the official [LCS2-IIITD/MOMENTA](https://github.com/LCS2-IIITD/MOMENTA) repository and download the `HarMeme_V0` JSONL annotations, meme images (`harmeme_images_us_pol`, `harmeme_images_covid_19`), and precomputed ROI/entity `.pt` tensors (`harmeme_ROI_MOMENTA`, `harmeme_ENT_MOMENTA`).
-   * Place them under `./data/HarMeme/` (or set `export HARMEME_DATA_ROOT=/your/path/to/MOMENTA/data`).
+   - Clone the official [LCS2-IIITD/MOMENTA](https://github.com/LCS2-IIITD/MOMENTA) repository and download the `HarMeme_V0` JSONL annotations, meme images (`harmeme_images_us_pol`, `harmeme_images_covid_19`), and precomputed ROI/entity `.pt` tensors (`harmeme_ROI_MOMENTA`, `harmeme_ENT_MOMENTA`).
+   - Place them under `./data/HarMeme/` (or set `export HARMEME_DATA_ROOT=/your/path/to/MOMENTA/data`).
 2. **Facebook Hateful Memes (`FHM`):**
-   * Download the dataset splits (`train.jsonl`, `dev_seen.jsonl`, `test_seen.jsonl`, `test_unseen.jsonl`) and the `img/` folder from DrivenData or the HuggingFace dataset archive.
-   * Place them under `./data/FHM/` (or set `export FHM_DATA_ROOT=/your/path/to/FHM`).
+   - Download the dataset splits (`train.jsonl`, `dev_seen.jsonl`, `test_seen.jsonl`, `test_unseen.jsonl`) and the `img/` folder from DrivenData or the HuggingFace dataset archive.
+   - Place them under `./data/FHM/` (or set `export FHM_DATA_ROOT=/your/path/to/FHM`).
 
 ---
 
 ## 5. Evaluation Protocol & Metrics
 
-* **5-Seed Statistical Protocol:** Every configuration is trained across 5 fixed seeds (`42, 100, 2026, 777, 1234`) for 25 epochs (batch size `64`, Adam optimizer with weight decay `1e-5`, $\text{LR}=10^{-3}$ for baseline MOMENTA and $\text{LR}=5\times 10^{-4}$ for joint MOMENTA + RGCL). For each seed, the best validation checkpoint (selected by validation Accuracy on `Harm-P`/`Harm-C` and validation AUROC on `FHM dev_seen`) is evaluated once on the test split and reported as **$\text{Mean} \pm \text{Std}$**.
-* **Accuracy ($\uparrow$):** Overall percentage of memes classified correctly across both classes at a fixed $0.5$ probability threshold.
-* **AUROC ($\uparrow$):** Threshold-free Area Under the ROC Curve measuring how reliably the model ranks a harmful meme higher than a benign confounder across all decision thresholds.
-* **Macro-F1 ($\uparrow$):** Unweighted average of harmful and benign F1 scores, $\frac{1}{2}(\text{F1}_1 + \text{F1}_0)$, verifying balanced precision and recall regardless of class skew.
-* **MMAE ($\downarrow$):** Macro-averaged Mean Absolute Error ($1 - \text{Balanced Accuracy}$), computing the mean classification error per class so errors on minority and majority classes carry equal weight.
+- **5-Seed Statistical Protocol:** Every configuration is trained across 5 fixed seeds (`42, 100, 2026, 777, 1234`) for 25 epochs (batch size `64`, Adam optimizer with weight decay `1e-5`, $\text{LR}=10^{-3}$ for baseline MOMENTA and $\text{LR}=5\times 10^{-4}$ for joint MOMENTA + RGCL). For each seed, the best validation checkpoint (selected by validation Accuracy on `Harm-P`/`Harm-C` and validation AUROC on `FHM dev_seen`) is evaluated once on the test split and reported as **$\text{Mean} \pm \text{Std}$**.
+- **Accuracy ($\uparrow$):** Overall percentage of memes classified correctly across both classes at a fixed $0.5$ probability threshold.
+- **AUROC ($\uparrow$):** Threshold-free Area Under the ROC Curve measuring how reliably the model ranks a harmful meme higher than a benign confounder across all decision thresholds.
+- **Macro-F1 ($\uparrow$):** Unweighted average of harmful and benign F1 scores, $\frac{1}{2}(\text{F1}_1 + \text{F1}_0)$, verifying balanced precision and recall regardless of class skew.
+- **MMAE ($\downarrow$):** Macro-averaged Mean Absolute Error ($1 - \text{Balanced Accuracy}$), computing the mean classification error per class so errors on minority and majority classes carry equal weight.
 
 ---
 
@@ -249,9 +249,9 @@ Two parallel heads operate on the fused multimodal vector $\mathbf{h}_{\text{cma
 3. **Representation-Driven Gains:** Both the bank-free parametric MLP head and the non-parametric memory-bank KNN ($K=10$) head achieve nearly identical performance ($< 1$ standard deviation apart), confirming that performance improvements stem directly from the RGCL-structured fused representation $\mathbf{h}_{\text{cmaf}}$.
 
 ### Upcoming Research Roadmap (Reason-Aware Explainability)
-* **Phase 1 — Cue-Level Attribution:** Extract learned cross-modal attention gates ($\alpha_v, \alpha_t$) and saliency maps to highlight the exact image regions and overlay phrases driving each toxicity prediction.
-* **Phase 2 — Example-Based & Counterfactual Explanations:** Query the trained memory bank $\mathbf{G}^{(T)}$ to retrieve the nearest **same-label precedent** and nearest **opposite-label benign confounder** side-by-side to illustrate what visual or textual change flips the label.
-* **Phase 3 — Retrieval-Augmented Rationale Generation:** Condition a generative Vision-Language Model (VLM) on the query meme and retrieved memory-bank neighbors to produce grounded, human-readable explanations.
+- **Phase 1 — Cue-Level Attribution:** Extract learned cross-modal attention gates ($\alpha_v, \alpha_t$) and saliency maps to highlight the exact image regions and overlay phrases driving each toxicity prediction.
+- **Phase 2 — Example-Based & Counterfactual Explanations:** Query the trained memory bank $\mathbf{G}^{(T)}$ to retrieve the nearest **same-label precedent** and nearest **opposite-label benign confounder** side-by-side to illustrate what visual or textual change flips the label.
+- **Phase 3 — Retrieval-Augmented Rationale Generation:** Condition a generative Vision-Language Model (VLM) on the query meme and retrieved memory-bank neighbors to produce grounded, human-readable explanations.
 
 ---
 
@@ -261,29 +261,16 @@ Two parallel heads operate on the fused multimodal vector $\mathbf{h}_{\text{cma
 Hate-Meme-Classification/
 ├── README.md
 ├── requirements.txt
-├── .gitignore
 ├── img/
 │   ├── Architecture.png
-│   ├── Momenta_2.png
+│   ├── Momenta.png
 │   ├── RGCL.png
-│   ├── fig1_2.png
-│   ├── fig2_2.png
+│   ├── fig1.png
+│   ├── fig2.png
 │   └── fig3.png
-├── scripts/
-│   ├── evaluate_harmeme_5seeds.py     # 5-seed benchmark on Harm-P & Harm-C
-│   └── evaluate_fhm_5seeds.py         # 5-seed benchmark on FHM (Test_Seen & Test_Unseen)
-└── results/
-    ├── harmeme/
-    │   ├── all_datasets_5seeds_summary.csv
-    │   ├── harm_p_5seeds_summary.csv
-    │   ├── harm_p_5seeds_raw.csv
-    │   ├── harm_c_5seeds_summary.csv
-    │   └── harm_c_5seeds_raw.csv
-    └── fhm/
-        ├── fhm_all_splits_5seeds_summary.csv
-        ├── fhm_test_seen_5seeds_summary.csv
-        ├── fhm_test_unseen_5seeds_summary.csv
-        └── fhm_5seeds_raw.csv
+└── scripts/
+    ├── evaluate_harmeme_5seeds.py     # 5-seed benchmark on Harm-P & Harm-C
+    └── evaluate_fhm_5seeds.py         # 5-seed benchmark on FHM (Test_Seen & Test_Unseen)
 ```
 
 ### Quickstart
@@ -303,7 +290,7 @@ python scripts/evaluate_fhm_5seeds.py
 ## 9. References & Citations
 
 1. **MOMENTA:**
-   * Pramanick, S., Sharma, S., Dimitrov, D., Akhtar, M. S., Nakov, P., & Chakraborty, T. (2021). *MOMENTA: A Multimodal Framework for Detecting Harmful Memes and Their Targets*. In **Findings of the Association for Computational Linguistics: EMNLP 2021**, pp. 4439–4455. [[Paper](https://aclanthology.org/2021.findings-emnlp.379/)] [[Code & HarMeme Dataset](https://github.com/LCS2-IIITD/MOMENTA)]
+   - Pramanick, S., Sharma, S., Dimitrov, D., Akhtar, M. S., Nakov, P., & Chakraborty, T. (2021). *MOMENTA: A Multimodal Framework for Detecting Harmful Memes and Their Targets*. In **Findings of the Association for Computational Linguistics: EMNLP 2021**, pp. 4439–4455. [[Paper](https://aclanthology.org/2021.findings-emnlp.379/)] [[Code & HarMeme Dataset](https://github.com/LCS2-IIITD/MOMENTA)]
    ```bibtex
    @inproceedings{pramanick-etal-2021-momenta,
        title = "{MOMENTA}: A Multimodal Framework for Detecting Harmful Memes and Their Targets",
@@ -316,7 +303,7 @@ python scripts/evaluate_fhm_5seeds.py
    ```
 
 2. **RGCL (Retrieval-Guided Contrastive Learning):**
-   * Mei, J., Chen, J., Lin, W., Byrne, B., & Tomalin, M. (2024). *Improving Hateful Meme Detection through Retrieval-Guided Contrastive Learning*. In **Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL 2024)**, pp. 5333–5347. [[Paper](https://aclanthology.org/2024.acl-long.291/)] [[Code](https://github.com/JingbiaoMei/RGCL)]
+   - Mei, J., Chen, J., Lin, W., Byrne, B., & Tomalin, M. (2024). *Improving Hateful Meme Detection through Retrieval-Guided Contrastive Learning*. In **Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL 2024)**, pp. 5333–5347. [[Paper](https://aclanthology.org/2024.acl-long.291/)] [[Code](https://github.com/JingbiaoMei/RGCL)]
    ```bibtex
    @inproceedings{mei-etal-2024-improving,
        title = "Improving Hateful Meme Detection through Retrieval-Guided Contrastive Learning",
@@ -329,7 +316,7 @@ python scripts/evaluate_fhm_5seeds.py
    ```
 
 3. **Facebook Hateful Memes (FHM) Dataset:**
-   * Kiela, D., Firooz, H., Mohan, A., Goswami, V., Singh, A., Ringshia, P., & Testuggine, D. (2020). *The Hateful Memes Challenge: Detecting Hate Speech in Multimodal Memes*. In **Advances in Neural Information Processing Systems (NeurIPS 2020)**, Vol. 33, pp. 2611–2624. [[Paper](https://proceedings.neurips.cc/paper/2020/hash/1b84c4cee2b8b3d823b30e2d674b1868-Abstract.html)]
+   - Kiela, D., Firooz, H., Mohan, A., Goswami, V., Singh, A., Ringshia, P., & Testuggine, D. (2020). *The Hateful Memes Challenge: Detecting Hate Speech in Multimodal Memes*. In **Advances in Neural Information Processing Systems (NeurIPS 2020)**, Vol. 33, pp. 2611–2624. [[Paper](https://proceedings.neurips.cc/paper/2020/hash/1b84c4cee2b8b3d823b30e2d674b1868-Abstract.html)]
    ```bibtex
    @inproceedings{kiela2020hateful,
        title = {The Hateful Memes Challenge: Detecting Hate Speech in Multimodal Memes},
