@@ -87,16 +87,16 @@ All four feature streams are extracted and cached offline using frozen pretraine
 #### 1. Modality Alignment Projectors
 Raw object-level ROI features and entity context representations are projected into a shared $512$-dimensional latent space:
 
-$$\mathbf{v}_{\text{roi}} = \operatorname{MLP}_{4096 \rightarrow 1024 \rightarrow 512}(\mathbf{r}_I) \in \mathbb{R}^{512}, \qquad \mathbf{v}_{\text{ent}} = \operatorname{ReLU}(\mathbf{W}_{\text{ent}}\mathbf{e}_T + \mathbf{b}_{\text{ent}}) \in \mathbb{R}^{512}$$
+$$\mathbf{v}_{\text{roi}} = \mathrm{MLP}_{4096 \rightarrow 1024 \rightarrow 512}(\mathbf{r}_I) \in \mathbb{R}^{512}, \qquad \mathbf{v}_{\text{ent}} = \mathrm{ReLU}(\mathbf{W}_{\text{ent}}\mathbf{e}_T + \mathbf{b}_{\text{ent}}) \in \mathbb{R}^{512}$$
 
-where $\operatorname{MLP}_{4096 \rightarrow 1024 \rightarrow 512}$ applies $\operatorname{ReLU}$ activations with $\text{Dropout}=0.2$, and the entity linear projector uses $\text{Dropout}=0.05$.
+where $\mathrm{MLP}_{4096 \rightarrow 1024 \rightarrow 512}$ applies $\mathrm{ReLU}$ activations with $\text{Dropout}=0.2$, and the entity linear projector uses $\text{Dropout}=0.05$.
 
 #### 2. Hierarchical Gated Attention Block $\mathcal{H}(\mathbf{v}_1, \mathbf{v}_2)$
 Given any pair of aligned $512$-dimensional feature streams $(\mathbf{v}_1, \mathbf{v}_2)$, learned query and key projections $\mathbf{q}_i, \mathbf{k}_i \in \mathbb{R}^{256}$ compute dynamic cross-stream softmax attention gates:
 
-$$[\alpha_1, \alpha_2] = \operatorname{Softmax}\!\left(\left[\mathbf{q}_1^\top \mathbf{k}_2,\; \mathbf{q}_2^\top \mathbf{k}_1\right]\right)$$
+$$[\alpha_1, \alpha_2] = \mathrm{Softmax}\!\left(\left[\mathbf{q}_1^\top \mathbf{k}_2,\; \mathbf{q}_2^\top \mathbf{k}_1\right]\right)$$
 
-$$\mathbf{v}_{\text{out}} = \mathcal{H}(\mathbf{v}_1, \mathbf{v}_2) = \operatorname{ReLU}\!\left(\mathbf{W}_P \left[\alpha_1 \mathbf{v}_1 \;\Vert\; \alpha_2 \mathbf{v}_2\right]\right) \in \mathbb{R}^{512}$$
+$$\mathbf{v}_{\text{out}} = \mathcal{H}(\mathbf{v}_1, \mathbf{v}_2) = \mathrm{ReLU}\!\left(\mathbf{W}_P \left[\alpha_1 \mathbf{v}_1 \;\Vert\; \alpha_2 \mathbf{v}_2\right]\right) \in \mathbb{R}^{512}$$
 
 where $\Vert$ denotes vector concatenation and $\mathbf{W}_P \in \mathbb{R}^{512 \times 1024}$. Three hierarchical fusion blocks produce the final multimodal representation:
 
@@ -113,10 +113,10 @@ $$\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{
 Two parallel heads operate directly on the fused multimodal vector $\mathbf{h}_{\text{cmaf}} \in \mathbb{R}^{512}$:
 
 #### 1. Parametric MLP Classifier Head (Bank-Free Inference)
-$$\hat{y}_{\text{MLP}} = \sigma\!\left(\mathbf{W}_2 \operatorname{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}} + \mathbf{b}_1) + b_2\right) \in (0, 1)$$
+$$\hat{y}_{\text{MLP}} = \sigma\!\left(\mathbf{W}_2 \, \mathrm{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}} + \mathbf{b}_1) + b_2\right) \in (0, 1)$$
 
 #### 2. RGCL Contrastive Projection Head & Dynamic Memory Bank $\mathbf{G}^{(t)}$
-$$\hat{\mathbf{z}} = \frac{\operatorname{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\left\Vert{}\operatorname{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\right\Vert{}_2} \in \mathbb{R}^{256}$$
+$$\hat{\mathbf{z}} = \frac{\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\left\Vert{}\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\right\Vert{}_2} \in \mathbb{R}^{256}$$
 
 - **Epoch-Level Memory Bank Refresh:** At the start of each epoch $t$, all training memes are encoded in evaluation mode to populate the normalized memory bank:
 
