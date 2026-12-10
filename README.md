@@ -113,31 +113,33 @@ $$\mathbf{h}_{\text{cmaf}} = \mathcal{H}_3(\mathbf{h}_{\text{img}}, \mathbf{h}_{
 Two parallel heads operate directly on the fused multimodal vector $\mathbf{h}_{\text{cmaf}} \in \mathbb{R}^{512}$:
 
 #### 1. Parametric MLP Classifier Head (Bank-Free Inference)
+
 $$\hat{y}_{\text{MLP}} = \sigma\!\left(\mathbf{W}_2 \, \mathrm{ReLU}(\mathbf{W}_1 \mathbf{h}_{\text{cmaf}} + \mathbf{b}_1) + b_2\right) \in (0, 1)$$
 
 #### 2. RGCL Contrastive Projection Head & Dynamic Memory Bank $\mathbf{G}^{(t)}$
-$$\hat{\mathbf{z}} = \frac{\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\left\Vert{}\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\right\Vert{}_2} \in \mathbb{R}^{256}$$
 
-- **Epoch-Level Memory Bank Refresh:** At the start of each epoch $t$, all training memes are encoded in evaluation mode to populate the normalized memory bank:
+$$\hat{\mathbf{z}} = \frac{\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})}{\|\mathrm{LayerNorm}(\mathbf{W}_g \mathbf{h}_{\text{cmaf}})\|_2} \in \mathbb{R}^{256}$$
 
-$$\mathbf{G}^{(t)} = \left\{\tilde{\mathbf{z}}_j\right\}_{j=1}^{N_{\text{train}}}, \qquad \tilde{\mathbf{z}}_j \in \mathbb{R}^{256},\; \Vert{}\tilde{\mathbf{z}}_j\Vert{}_2 = 1$$
+**Epoch-Level Memory Bank Refresh:** At the start of each epoch $t$, all training memes are encoded in evaluation mode to populate the $L_2$-normalized memory bank:
 
-- **Online Hard-Confounder Mining:** For each anchor meme $i$ with label $y_i \in \{0, 1\}$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest same-label positive $p_i$ and the hardest opposite-label benign confounder $n_i$:
+$$\mathbf{G}^{(t)} = \lbrace \tilde{\mathbf{z}}_j \rbrace_{j=1}^{N_{\text{train}}}, \qquad \tilde{\mathbf{z}}_j \in \mathbb{R}^{256}, \quad \|\tilde{\mathbf{z}}_j\|_2 = 1$$
+
+**Online Hard-Confounder Mining:** For each anchor meme $i$ with ground-truth label $y_i \in \lbrace 0, 1 \rbrace$, cosine similarity against $\mathbf{G}^{(t)}$ retrieves the nearest same-label positive $p_i$ and the hardest opposite-label benign confounder $n_i$:
 
 $$p_i = \arg\max_{j \neq i,\; y_j = y_i} \hat{\mathbf{z}}_i^\top \tilde{\mathbf{z}}_j, \qquad n_i = \arg\max_{j,\; y_j \neq y_i} \hat{\mathbf{z}}_i^\top \tilde{\mathbf{z}}_j$$
 
 Both retrieved samples are re-encoded with gradients as $\hat{\mathbf{z}}_i^+$ and $\hat{\mathbf{z}}_i^-$.
 
 #### 3. Joint Optimization Objective
-With contrastive temperature $\tau = 0.1$ and loss weight $\lambda = 0.2$, the retrieval-guided InfoNCE loss and total training objective are defined as:
+With contrastive temperature $\tau = 0.1$ and loss weight $\lambda = 0.2$, the retrieval-guided InfoNCE loss and total joint training objective are defined as:
 
-$$\mathcal{L}_{\text{RGCL}} = -\log \frac{\exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau\right)}{\exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau\right) + \exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^- / \tau\right) + \sum_{k \in \mathcal{N}_i} \exp\!\left(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_k / \tau\right)}$$
+$$\mathcal{L}_{\text{RGCL}} = -\log \frac{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau)}{\exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^+ / \tau) + \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_i^- / \tau) + \sum_{k \in \mathcal{N}_i} \exp(\hat{\mathbf{z}}_i^\top \hat{\mathbf{z}}_k / \tau)}$$
 
 $$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{BCE}}(\hat{y}_{\text{MLP}}, y) + \lambda \, \mathcal{L}_{\text{RGCL}}$$
 
 #### 4. Dual Inference Heads at Test Time
 - **Classifier Head:** Bank-free prediction $\hat{y}_{\text{MLP}} \ge 0.5$.
-- **KNN Head ($K = 10$):** Similarity-weighted majority vote over the top-$10$ nearest neighbors in the final trained memory bank $\mathbf{G}^{(T)}$, where $s_k = \hat{\mathbf{z}}_{\text{test}}^\top \tilde{\mathbf{z}}_k$ and $\tilde{y}_k = 2y_k - 1 \in \{-1, +1\}$:
+- **KNN Head ($K = 10$):** Similarity-weighted majority vote over the top-$10$ nearest neighbors in the final trained memory bank $\mathbf{G}^{(T)}$, where $s_k = \hat{\mathbf{z}}_{\text{test}}^\top \tilde{\mathbf{z}}_k$ and $\tilde{y}_k = 2y_k - 1 \in \lbrace -1, +1 \rbrace$:
 
 $$\hat{y}_{\text{KNN}} = \sigma\!\left(\sum_{k=1}^{10} s_k \tilde{y}_k\right) \ge 0.5$$
 
@@ -163,11 +165,26 @@ $$\hat{y}_{\text{KNN}} = \sigma\!\left(\sum_{k=1}^{10} s_k \tilde{y}_k\right) \g
 
 ## 5. Evaluation Protocol & Metrics
 
-- **5-Seed Statistical Protocol:** Every configuration is trained across 5 fixed seeds (`42, 100, 2026, 777, 1234`) for 25 epochs (batch size `64`, Adam optimizer with weight decay `1e-5`, $\text{LR}=10^{-3}$ for baseline MOMENTA and $\text{LR}=5\times 10^{-4}$ for joint MOMENTA + RGCL). For each seed, the best validation checkpoint (selected by validation Accuracy on `Harm-P`/`Harm-C` and validation AUROC on `FHM dev_seen`) is evaluated once on the test split and reported as **$\text{Mean} \pm \text{Std}$**.
-- **Accuracy ($\uparrow$):** Overall percentage of memes classified correctly across both classes at a fixed $0.5$ probability threshold.
-- **AUROC ($\uparrow$):** Threshold-free Area Under the ROC Curve measuring how reliably the model ranks a harmful meme higher than a benign confounder across all decision thresholds.
-- **Macro-F1 ($\uparrow$):** Unweighted average of harmful and benign F1 scores, $\frac{1}{2}(\text{F1}_1 + \text{F1}_0)$, verifying balanced precision and recall regardless of class skew.
-- **MMAE ($\downarrow$):** Macro-averaged Mean Absolute Error ($1 - \text{Balanced Accuracy}$), computing the mean classification error per class so errors on minority and majority classes carry equal weight.
+### 5-Seed Statistical Protocol
+Every configuration is trained independently across 5 fixed seeds (`42, 100, 2026, 777, 1234`) for 25 epochs (batch size `64`, Adam optimizer with weight decay `1e-5`, $\text{LR}=10^{-3}$ for baseline MOMENTA and $\text{LR}=5\times 10^{-4}$ for joint MOMENTA + RGCL). For each seed, the best validation checkpoint (selected by validation Accuracy on `Harm-P`/`Harm-C` and validation AUROC on `FHM dev_seen`) is evaluated once on the test split and reported as **$\text{Mean} \pm \text{Std}$**.
+
+### Evaluation Metrics Definitions
+
+1. **Accuracy ($\uparrow$):** Overall proportion of test memes classified correctly across both classes at a fixed $0.5$ probability threshold:
+
+$$\text{Accuracy} = \frac{\text{TP} + \text{TN}}{\text{TP} + \text{TN} + \text{FP} + \text{FN}}$$
+
+2. **AUROC ($\uparrow$):** Threshold-free Area Under the ROC Curve measuring the probability that a randomly chosen harmful meme ($x^+ \in \mathcal{D}_1$) receives a higher predicted toxicity score than a randomly chosen benign confounder ($x^- \in \mathcal{D}_0$):
+
+$$\text{AUROC} = \frac{1}{|\mathcal{D}_1|\,|\mathcal{D}_0|} \sum_{x^+ \in \mathcal{D}_1} \sum_{x^- \in \mathcal{D}_0} \mathbb{I}\!\left(\hat{y}(x^+) > \hat{y}(x^-)\right)$$
+
+3. **Macro-F1 ($\uparrow$):** Unweighted arithmetic mean of per-class F1 scores across harmful ($c=1$) and benign ($c=0$) classes, ensuring balanced precision and recall regardless of class skew:
+
+$$\text{Macro-F1} = \frac{1}{2}\left(\text{F1}_1 + \text{F1}_0\right), \qquad \text{F1}_c = \frac{2\,\text{TP}_c}{2\,\text{TP}_c + \text{FP}_c + \text{FN}_c}$$
+
+4. **MMAE ($\downarrow$):** Macro-averaged Mean Absolute Error ($1 - \text{Balanced Accuracy}$), computing the average classification error rate per class so errors on minority and majority classes carry equal weight:
+
+$$\text{MMAE} = \frac{1}{2}\left(\frac{\text{FN}}{\text{TP} + \text{FN}} + \frac{\text{FP}}{\text{TN} + \text{FP}}\right) = 1 - \frac{1}{2}(\text{TPR} + \text{TNR})$$
 
 ---
 
