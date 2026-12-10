@@ -5,6 +5,7 @@
 A **meme** is a multimodal cultural unit that pairs visual imagery (photographs, cartoons, or recurring templates) with concise overlay text to communicate humor, satire, social commentary, or political opinions across online platforms. While most memes are benign, **hateful or harmful memes** weaponize this visual–textual synergy to demean, marginalize, or attack individuals and protected groups based on race, religion, gender, nationality, or political affiliation—often relying on implicit irony, visual metaphors, and shared cultural context where neither the image nor the caption appears toxic in isolation.
 
 This repository presents a multimodal hate meme detection framework that unifies **four-stream context extraction and hierarchical gated attention (MOMENTA)** with **dynamic hard-confounder mining via Retrieval-Guided Contrastive Learning (RGCL)**. Evaluated across **5 independent random seeds** (`42, 100, 2026, 777, 1234`) on **HarMeme (`Harm-P`, `Harm-C`)** and **Facebook Hateful Memes (`FHM`)**, the joint architecture consistently outperforms standard cross-entropy baselines in accuracy, threshold-free ranking (AUROC), class-balanced F1, and cross-seed stability.
+
 ---
 
 ## Table of Contents
